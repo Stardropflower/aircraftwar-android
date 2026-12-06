@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 沿用 Windows 版已验证的深青配色，保持两端口径一致 -->
-    <color name="bg_deep">#0E1218</color>
-    <color name="surface">#161C26</color>
-    <color name="surface_hover">#1F2734</color>
-    <color name="border">#2A3442</color>
-    <color name="text_primary">#E9EEF7</color>
-    <color name="text_muted">#8FA0B8</color>
+    <!-- 沿用深空青色体系，补充金属奖牌与玻璃态边框色 -->
+    <color name="bg_deep">#0B0F17</color>
+    <color name="surface">#141B26</color>
+    <color name="surface_hover">#1D2736</color>
+    <color name="border">#2A374A</color>
+    <color name="text_primary">#EEF4FC</color>
+    <color name="text_muted">#8DA1BC</color>
     <color name="accent">#3EC8FF</color>
     <color name="accent_deep">#1B6FA8</color>
     <color name="warn">#FFB020</color>
     <color name="danger">#FF5C6C</color>
     <color name="success">#46D39A</color>
+    <color name="medal_gold">#FFD166</color>
+    <color name="medal_silver">#C8D6E5</color>
+    <color name="medal_bronze">#E39B62</color>
 </resources>

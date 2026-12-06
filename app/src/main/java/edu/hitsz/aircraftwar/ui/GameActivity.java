@@ -1,14 +1,21 @@
 package edu.hitsz.aircraftwar.ui;
 
+import android.animation.ValueAnimator;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
 import android.util.Log;
 import android.util.DisplayMetrics;
+import android.view.View;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
@@ -19,6 +26,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import edu.hitsz.aircraftwar.BuildConfig;
+import edu.hitsz.aircraftwar.R;
 import edu.hitsz.aircraftwar.audio.SoundManager;
 import edu.hitsz.aircraftwar.core.EasyGameWorld;
 import edu.hitsz.aircraftwar.core.GameWorld;
@@ -33,13 +41,17 @@ import edu.hitsz.aircraftwar.core.item.BombItem;
 import edu.hitsz.aircraftwar.core.item.FireItem;
 import edu.hitsz.aircraftwar.core.item.FreezeItem;
 import edu.hitsz.aircraftwar.core.item.Item;
+import edu.hitsz.aircraftwar.core.item.SuperFireItem;
 import edu.hitsz.aircraftwar.core.sprite.SpriteMetricsHolder;
 import edu.hitsz.aircraftwar.core.world.PlayField;
 import edu.hitsz.aircraftwar.data.LocalStore;
 import edu.hitsz.aircraftwar.db.ScoreDao;
 import edu.hitsz.aircraftwar.db.ScoreRecord;
 import edu.hitsz.aircraftwar.net.BattleSession;
+import edu.hitsz.aircraftwar.net.CloudRankApi;
 import edu.hitsz.aircraftwar.render.Assets;
+import edu.hitsz.aircraftwar.render.GameEffects;
+import edu.hitsz.aircraftwar.render.GameRenderer;
 import edu.hitsz.aircraftwar.render.GameSurfaceView;
 
 import java.lang.ref.WeakReference;
@@ -83,6 +95,10 @@ public class GameActivity extends AppCompatActivity {
     private boolean scoreSaved = false;
     /** 本局是否刷新了本机最高分（用于结算提示） */
     private boolean newRecord = false;
+    /** 本局是否刷新了当前玩家在该难度下的个人最高分（用于决定是否上传云端） */
+    private boolean uploadedNewBest = false;
+    /** 结算弹窗里的云端同步状态文案引用，异步回调回来后更新 */
+    private TextView dialogSubView;
 
     /** 是否网络对战局 */
     private boolean battleMode;
@@ -152,8 +168,23 @@ public class GameActivity extends AppCompatActivity {
 
             @Override
             public void onExitRequested() {
-                // 点返回键 / 暂停菜单里选返回：立刻结算本局再回主菜单
+                // 点返回键 / 暂停菜单里选返回：播返回音并立刻结算本局再回主菜单
+                if (sound != null) {
+                    sound.playEffect("ui_back", 0.85f, 1.0f);
+                }
                 GameActivity.this.settleAndFinish();
+            }
+
+            @Override
+            public void onPauseToggled(boolean nowPaused) {
+                if (sound != null) {
+                    sound.playEffect(nowPaused ? "ui_click" : "ui_select", 0.85f, 1.0f);
+                    if (nowPaused) {
+                        sound.pauseBgm();
+                    } else if (!world.isGameOver()) {
+                        sound.resumeBgm();
+                    }
+                }
             }
         });
         setContentView(gameView);
@@ -173,48 +204,88 @@ public class GameActivity extends AppCompatActivity {
     }
 
     /**
-     * 把核心层的事件翻译成音效。
+     * 把核心层的事件翻译成音效与局内视觉特效。
      * <p>
      * 这一层是「逻辑」和「表现」的接缝：核心层只管发出事件，
-     * 播什么声音、要不要震动，完全由这里决定，核心层不需要知道 SoundPool 的存在。
+     * 播什么声音、触发什么粒子/震屏，完全由这里决定。
      */
     private GameWorld.Listener createListener() {
         return new GameWorld.Listener() {
+            private int killStreak = 0;
+
             @Override
             public void onEnemyKilled(AbstractEnemy enemy, HeroAircraft killer) {
-                sound.playEffect("hit");
+                boolean isBoss = enemy instanceof BossEnemy;
+                // 连续击杀微调音高，让战斗音效更有层次感
+                float pitch = 0.92f + (killStreak++ % 5) * 0.05f;
+                sound.playEffect("hit", 0.72f, pitch);
+                sound.playEffect("explode", isBoss ? 1.0f : 0.78f, isBoss ? 0.78f : pitch);
+                if (gameView != null && enemy != null) {
+                    gameView.getEffects().onEnemyKilled(
+                            enemy.getLocationX(), enemy.getLocationY(), enemy.getScore(), isBoss);
+                }
+            }
+
+            @Override
+            public void onHeroDamaged(HeroAircraft hero, int damage) {
+                sound.playEffect("hurt", 0.9f, 1.0f);
+                if (gameView != null && hero != null) {
+                    gameView.getEffects().onHeroDamaged(
+                            hero.getLocationX(), hero.getLocationY(), damage);
+                }
             }
 
             @Override
             public void onItemPicked(Item item, HeroAircraft hero) {
                 sound.playEffect("item");
+                if (gameView != null && hero != null) {
+                    gameView.getEffects().onItemPicked(
+                            hero.getLocationX(), hero.getLocationY(),
+                            itemPickLabel(item), GameRenderer.itemAccentColor(item));
+                }
             }
 
             @Override
             public void onBombDetonated() {
                 sound.playEffect("bomb");
+                if (gameView != null) {
+                    gameView.getEffects().onBombDetonated();
+                }
             }
 
             @Override
             public void onFreezeActivated() {
-                sound.playEffect("item");
+                sound.playEffect("freeze", 0.95f, 1.0f);
+                if (gameView != null) {
+                    gameView.getEffects().onFreezeActivated();
+                }
             }
 
             @Override
             public void onBackpackItemUsed(Item item, HeroAircraft hero) {
-                // 炸弹 / 冰冻在生效时已经通过上面的事件播过音，这里不重复
+                // 炸弹 / 冰冻在生效时已经通过上面的事件播过音与特效，这里处理强化/回血类道具
                 if (!(item instanceof BombItem) && !(item instanceof FreezeItem)) {
-                    sound.playEffect("item");
+                    sound.playEffect("power_up", 0.92f, 1.0f);
+                    if (gameView != null && hero != null) {
+                        gameView.getEffects().onItemPicked(
+                                hero.getLocationX(), hero.getLocationY(),
+                                itemUseLabel(item), GameRenderer.itemAccentColor(item));
+                    }
                 }
             }
 
             @Override
             public void onBossSpawned(BossEnemy boss) {
+                sound.playEffect("boss_warning", 0.95f, 1.0f);
                 sound.playBgm(SoundManager.BGM_BOSS);
+                if (gameView != null) {
+                    gameView.getEffects().onBossSpawned();
+                }
             }
 
             @Override
             public void onBossDefeated() {
+                sound.playEffect("power_up", 1.0f, 1.05f);
                 sound.playBgm(SoundManager.BGM_NORMAL);
             }
 
@@ -224,6 +295,38 @@ public class GameActivity extends AppCompatActivity {
                 sound.playEffect("game_over");
             }
         };
+    }
+
+    private static String itemPickLabel(Item item) {
+        if (item instanceof BloodItem) {
+            return "拾取 · 生命补给";
+        }
+        if (item instanceof SuperFireItem) {
+            return "拾取 · 超级火力";
+        }
+        if (item instanceof FireItem) {
+            return "拾取 · 火力强化";
+        }
+        if (item instanceof BombItem) {
+            return "拾取 · 全屏炸弹";
+        }
+        if (item instanceof FreezeItem) {
+            return "拾取 · 冰冻道具";
+        }
+        return "获得补给";
+    }
+
+    private static String itemUseLabel(Item item) {
+        if (item instanceof BloodItem) {
+            return "+HP 生命回复!";
+        }
+        if (item instanceof SuperFireItem) {
+            return "超级火力激活!";
+        }
+        if (item instanceof FireItem) {
+            return "火力强化激活!";
+        }
+        return "道具已激活";
     }
 
     private Difficulty readDifficulty() {
@@ -291,18 +394,90 @@ public class GameActivity extends AppCompatActivity {
         handler.sendMessage(message);
     }
 
-    /** 在主线程执行：写存档 + 弹结算框 */
+    /** 在主线程执行：写存档 + 弹深空风格结算框（带分数滚动与新纪录弹跳动效） */
     private void showGameOverDialog(int score) {
         saveScore(score);
-        String message = "本局得分：" + score
-                + (newRecord ? "\n\n刷新了本机最高分！" : "");
-        new AlertDialog.Builder(this)
-                .setTitle("游戏结束")
-                .setMessage(message)
+
+        View view = getLayoutInflater().inflate(R.layout.dialog_game_over, null);
+        TextView badge = view.findViewById(R.id.tv_dialog_badge);
+        TextView scoreView = view.findViewById(R.id.tv_dialog_score);
+        TextView recordView = view.findViewById(R.id.tv_dialog_record);
+        TextView subView = view.findViewById(R.id.tv_dialog_sub);
+        this.dialogSubView = subView;
+        View btnMenu = view.findViewById(R.id.btn_dialog_menu);
+        View btnRank = view.findViewById(R.id.btn_dialog_rank);
+
+        String diffText = difficulty == Difficulty.EASY ? "简单模式"
+                : (difficulty == Difficulty.HARD ? "困难模式" : "普通模式");
+        int diffColor = getColor(difficulty == Difficulty.EASY ? R.color.success
+                : (difficulty == Difficulty.HARD ? R.color.danger : R.color.accent));
+        badge.setText(diffText);
+        badge.setTextColor(diffColor);
+
+        int best = store.getBestScore(difficulty);
+        subView.setText(uploadedNewBest
+                ? "当前难度本机最高：" + best + " 分 · 正在同步新最高分到云端…"
+                : "当前难度本机最高：" + best + " 分 · 仅保存本地（未超过历史最高分）");
+
+        if (newRecord) {
+            recordView.setVisibility(View.VISIBLE);
+            recordView.setScaleX(0.75f);
+            recordView.setScaleY(0.75f);
+            recordView.setAlpha(0f);
+            recordView.animate()
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setStartDelay(280L)
+                    .setDuration(360L)
+                    .setInterpolator(new OvershootInterpolator(1.8f))
+                    .start();
+        }
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(view)
                 .setCancelable(false)
-                .setNegativeButton("返回主菜单", (dialog, which) -> finish())
-                .setPositiveButton("查看排行榜", (dialog, which) -> openRankAndFinish())
-                .show();
+                .create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        }
+
+        UiMotion.attachPressBounce(btnMenu);
+        UiMotion.attachPressBounce(btnRank);
+        btnMenu.setOnClickListener(v -> {
+            if (sound != null) {
+                sound.playEffect("ui_back", 0.85f, 1.0f);
+            }
+            dialog.dismiss();
+            finish();
+            UiMotion.applyGameExit(this);
+        });
+        btnRank.setOnClickListener(v -> {
+            if (sound != null) {
+                sound.playEffect("ui_select", 0.9f, 1.0f);
+            }
+            dialog.dismiss();
+            openRankAndFinish();
+        });
+
+        view.setAlpha(0f);
+        view.setScaleX(0.90f);
+        view.setScaleY(0.90f);
+        dialog.show();
+        view.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(260L)
+                .setInterpolator(new DecelerateInterpolator(1.5f))
+                .start();
+
+        // 分数从 0 滚动到最终得分，提升结算仪式感
+        ValueAnimator counter = ValueAnimator.ofInt(0, Math.max(0, score));
+        counter.setDuration(score > 0 ? 680L : 100L);
+        counter.setInterpolator(new DecelerateInterpolator(1.8f));
+        counter.addUpdateListener(anim -> scoreView.setText(String.valueOf(anim.getAnimatedValue())));
+        counter.start();
     }
 
     /**
@@ -318,13 +493,16 @@ public class GameActivity extends AppCompatActivity {
             }
         }
         finish();
+        UiMotion.applyGameExit(this);
     }
 
     /**
-     * 把本局成绩写入两处：
+     * 把本局成绩写入三层：
      * <ol>
      *   <li>{@link LocalStore}：本机最高分（用于皮肤解锁与「是否刷新纪录」提示）；</li>
-     *   <li>SQLite 排行榜：{@link ScoreDao#insert} 写一条记录，供排行榜页面展示。</li>
+     *   <li>本地 SQLite 排行榜：{@link ScoreDao#insert} 写入本局历史记录；</li>
+     *   <li>云端排行榜：<b>仅当刷新该玩家在当前难度下的历史最高分时</b>才通过 {@link CloudRankApi} 异步上传；
+     *       若当前断网，{@code synced} 保持 0，联网打开云端榜时自动补传。</li>
      * </ol>
      * 重复调用只会生效一次。
      */
@@ -333,13 +511,36 @@ public class GameActivity extends AppCompatActivity {
             return;
         }
         scoreSaved = true;
-        newRecord = store.submitScore(difficulty, score);
+        String playerName = store.getPlayerName();
+        long now = System.currentTimeMillis();
 
-        ScoreRecord record = new ScoreRecord(
-                store.getPlayerName(), score, difficulty.name(), System.currentTimeMillis());
+        int prevPlayerBest = scoreDao.queryBestScoreForPlayer(playerName, difficulty.name());
+        newRecord = store.submitScore(difficulty, score);
+        uploadedNewBest = score > 0 && score > prevPlayerBest;
+
+        ScoreRecord record = new ScoreRecord(playerName, score, difficulty.name(), now);
+        // 只有刷新个人最高分的记录才标记为待上传（0）；较低分直接标 1，绝不上传刷榜
+        record.synced = uploadedNewBest ? 0 : 1;
         long id = scoreDao.insert(record);
         if (id == -1) {
             Log.e("GameActivity", "排行榜写入失败: " + score);
+        }
+
+        if (uploadedNewBest) {
+            int bestAfter = store.getBestScore(difficulty);
+            CloudRankApi.uploadBestScore(this, playerName, difficulty.name(), score, now,
+                    (ok, updated, bestScore, msg) -> {
+                        if (isFinishing() || isDestroyed() || dialogSubView == null) {
+                            return;
+                        }
+                        if (ok) {
+                            dialogSubView.setText("当前难度本机最高：" + bestAfter
+                                    + " 分 · ☁ " + (updated ? "已上传云端最高分" : "云端已有更高纪录"));
+                        } else {
+                            dialogSubView.setText("当前难度本机最高：" + bestAfter
+                                    + " 分 · 离线已暂存，联网自动补传");
+                        }
+                    });
         }
     }
 
@@ -348,6 +549,7 @@ public class GameActivity extends AppCompatActivity {
         Intent intent = new Intent(this, RankActivity.class);
         intent.putExtra(RankActivity.EXTRA_DIFFICULTY, difficulty.name());
         startActivity(intent);
+        UiMotion.applyPageEnter(this);
         finish();
     }
 

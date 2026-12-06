@@ -3,8 +3,10 @@ package edu.hitsz.aircraftwar.ui.visual;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.util.AttributeSet;
 import android.view.Choreographer;
@@ -13,20 +15,21 @@ import android.view.View;
 /**
  * 皮肤页顶部的「当前皮肤」展示位。
  * <p>
- * 静态截一张图也能看，但机型放在这里轻轻上下浮动 + 呼吸光晕，
- * 页面的「活」感就出来了 —— 而且代价只是几行三角函数，不需要 GIF 或 Lottie。
- * 换皮肤时用一次缩放回弹（1.18 → 1.0）给个反馈，比直接换图更容易被眼睛捕捉。
+ * 机体在此轻轻上下浮动 + 随皮肤主题切换的呼吸光晕 + 旋转全息底座环 + 动态双引擎尾焰。
+ * 换皮肤时触发一次缩放回弹（1.18 → 1.0）与光波扩散，视觉反馈鲜明。
  */
 public class SkinPreviewView extends View implements Choreographer.FrameCallback {
 
-    private static final int ACCENT = 0xFF3EC8FF;
-
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint flamePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF ringRect = new RectF();
     private final float density;
 
     private Bitmap bitmap;
+    private int accentColor = 0xFF3EC8FF;
     private Shader glowShader;
 
     private boolean running;
@@ -41,10 +44,19 @@ public class SkinPreviewView extends View implements Choreographer.FrameCallback
     public SkinPreviewView(Context context, AttributeSet attrs) {
         super(context, attrs);
         density = context.getResources().getDisplayMetrics().density;
+        ringPaint.setStyle(Paint.Style.STROKE);
+        ringPaint.setStrokeWidth(1.5f * density);
+        ringPaint.setPathEffect(new DashPathEffect(new float[]{12f * density, 7f * density}, 0f));
     }
 
     public void setSkin(Bitmap skinBitmap) {
+        setSkin(skinBitmap, accentColor);
+    }
+
+    public void setSkin(Bitmap skinBitmap, int themeAccent) {
         this.bitmap = skinBitmap;
+        this.accentColor = themeAccent;
+        rebuildShader(getWidth(), getHeight());
         popStartNanos = System.nanoTime();
         invalidate();
     }
@@ -85,8 +97,16 @@ public class SkinPreviewView extends View implements Choreographer.FrameCallback
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        glowShader = new RadialGradient(w / 2f, h * 0.52f, Math.max(w, h) * 0.42f,
-                new int[]{0x333EC8FF, 0x000E1218}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
+        rebuildShader(w, h);
+    }
+
+    private void rebuildShader(int w, int h) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        int core = (accentColor & 0x00FFFFFF) | 0x44000000;
+        glowShader = new RadialGradient(w / 2f, h * 0.50f, Math.max(w, h) * 0.44f,
+                new int[]{core, 0x000B0F17}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
     }
 
     @Override
@@ -97,34 +117,57 @@ public class SkinPreviewView extends View implements Choreographer.FrameCallback
             return;
         }
 
+        float pulse = 0.85f + 0.15f * (float) Math.sin(timeSec * 2.4f);
         glowPaint.setShader(glowShader);
+        glowPaint.setAlpha((int) (255 * pulse));
         canvas.drawRect(0f, 0f, w, h, glowPaint);
+        glowPaint.setAlpha(255);
         glowPaint.setShader(null);
 
-        if (bitmap == null || bitmap.isRecycled()) {
-            return;
-        }
-
         float centerX = w / 2f;
-        float centerY = h * 0.5f;
-        float target = h * 0.62f;
-        float scale = Math.min(target / bitmap.getHeight(), (w * 0.55f) / bitmap.getWidth());
+        float centerY = h * 0.48f;
 
-        // 换皮肤后的回弹：0.3 秒内从 1.18 收回到 1.0
+        // 旋转全息展示环
+        float ringR = Math.min(w, h) * 0.40f;
+        canvas.save();
+        canvas.translate(centerX, centerY + 6f * density);
+        canvas.scale(1f, 0.36f);
+        canvas.rotate(timeSec * 28f);
+        ringPaint.setColor(accentColor);
+        ringPaint.setAlpha(110);
+        ringRect.set(-ringR, -ringR, ringR, ringR);
+        canvas.drawOval(ringRect, ringPaint);
+        canvas.restore();
+
+        // 切换皮肤时的脉冲扩散光圈
         float pop = 1f;
         if (popStartNanos > 0L) {
             float t = (System.nanoTime() - popStartNanos) / 1e9f;
-            if (t < 0.3f) {
-                pop = 1f + 0.18f * (1f - t / 0.3f) * (1f - t / 0.3f);
+            if (t < 0.38f) {
+                float p = t / 0.38f;
+                pop = 1f + 0.18f * (1f - p) * (1f - p);
+                shadowPaint.setStyle(Paint.Style.STROKE);
+                shadowPaint.setStrokeWidth(2f * density);
+                shadowPaint.setColor(accentColor);
+                shadowPaint.setAlpha((int) (170 * (1f - p)));
+                canvas.drawCircle(centerX, centerY, ringR * (0.45f + 0.75f * p), shadowPaint);
+                shadowPaint.setStyle(Paint.Style.FILL);
             } else {
                 popStartNanos = 0L;
             }
         }
 
-        float bob = (float) Math.sin(timeSec * 2.0) * 5f * density;
-        float tilt = (float) Math.sin(timeSec * 1.4) * 2.5f;
+        if (bitmap == null || bitmap.isRecycled()) {
+            return;
+        }
 
-        // 地面阴影：跟着浮动的幅度轻微缩放，浮得越高影子越小
+        float target = h * 0.60f;
+        float scale = Math.min(target / bitmap.getHeight(), (w * 0.55f) / bitmap.getWidth());
+
+        float bob = (float) Math.sin(timeSec * 2.2) * 5.5f * density;
+        float tilt = (float) Math.sin(timeSec * 1.45) * 2.8f;
+
+        // 地面阴影
         float shadowScale = 1f - bob / (60f * density);
         shadowPaint.setColor(0x66000000);
         canvas.drawOval(centerX - bitmap.getWidth() * scale * 0.42f * shadowScale,
@@ -137,7 +180,22 @@ public class SkinPreviewView extends View implements Choreographer.FrameCallback
         canvas.translate(centerX, centerY + bob);
         canvas.rotate(tilt);
         canvas.scale(scale * pop, scale * pop);
-        canvas.drawBitmap(bitmap, -bitmap.getWidth() / 2f, -bitmap.getHeight() / 2f, bitmapPaint);
+
+        // 动态双引擎尾焰
+        float flicker = 0.78f + 0.22f * (float) Math.sin(timeSec * 32f);
+        float bw = bitmap.getWidth();
+        float bh = bitmap.getHeight();
+        float flameLen = bh * 0.20f * flicker;
+        flamePaint.setColor(accentColor);
+        flamePaint.setAlpha(185);
+        canvas.drawOval(-bw * 0.16f, bh * 0.38f, -bw * 0.04f, bh * 0.38f + flameLen, flamePaint);
+        canvas.drawOval(bw * 0.04f, bh * 0.38f, bw * 0.16f, bh * 0.38f + flameLen, flamePaint);
+        flamePaint.setColor(0xFFFFFFFF);
+        flamePaint.setAlpha(210);
+        canvas.drawOval(-bw * 0.13f, bh * 0.39f, -bw * 0.07f, bh * 0.39f + flameLen * 0.55f, flamePaint);
+        canvas.drawOval(bw * 0.07f, bh * 0.39f, bw * 0.13f, bh * 0.39f + flameLen * 0.55f, flamePaint);
+
+        canvas.drawBitmap(bitmap, -bw / 2f, -bh / 2f, bitmapPaint);
         canvas.restore();
     }
 }

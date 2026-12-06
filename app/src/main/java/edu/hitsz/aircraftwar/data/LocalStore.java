@@ -30,6 +30,7 @@ public final class LocalStore {
     private static final String KEY_SOUND_MUTED = "sound_muted";
     private static final String KEY_PLAYER_NAME = "player_name";
     private static final String KEY_BATTLE_SERVER = "battle_server";
+    private static final String KEY_RANK_SERVER = "rank_server";
 
     private final SharedPreferences prefs;
 
@@ -128,6 +129,23 @@ public final class LocalStore {
     public void setBattleServer(String url) {
         prefs.edit()
                 .putString(KEY_BATTLE_SERVER, url == null ? "" : url.trim())
+                .apply();
+    }
+
+    // ---------------- 云端排行榜服务器地址 ----------------
+
+    /** @return 上次设置的云端排行榜 HTTP 地址；未设置返回 null */
+    public String getRankServer() {
+        String value = prefs.getString(KEY_RANK_SERVER, null);
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    public void setRankServer(String url) {
+        prefs.edit()
+                .putString(KEY_RANK_SERVER, url == null ? "" : url.trim())
                 .apply();
     }
 

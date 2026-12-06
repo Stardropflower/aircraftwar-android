@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    排行榜页面布局（实验四第 1 项：开发排行榜页面）。
-    结构：顶部返回条 + 难度切换 + ListView 列表（空时显示提示）。
+    排行榜页面布局（实验四本地 SQLite 榜 + 实验五云端 HTTP 最高分榜）。
+    结构：顶部返回/刷新栏 + 本地/云端切换 + 云端状态条 + 三档难度切换 + 表头 + ListView 列表。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root_rank"
@@ -10,110 +10,216 @@
     android:orientation="vertical"
     android:background="@color/bg_deep">
 
-    <!-- 顶部：返回按钮 + 标题 -->
+    <!-- 顶部：返回按钮 + 渐变标题 + 刷新按钮（云端榜显示） -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        android:paddingTop="16dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="14dp"
         android:paddingBottom="8dp">
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btn_back"
             android:layout_width="wrap_content"
-            android:layout_height="42dp"
+            android:layout_height="38dp"
             android:text="← 返回"
-            android:textSize="14sp"
+            android:textSize="13sp"
             android:textAllCaps="false"
             android:textColor="@color/text_primary"
-            android:backgroundTint="@color/surface_hover"
+            android:background="@drawable/bg_menu_button"
+            android:stateListAnimator="@null"
             android:minWidth="0dp"
             android:paddingStart="14dp"
             android:paddingEnd="14dp" />
 
-        <TextView
+        <edu.hitsz.aircraftwar.ui.visual.GradientTextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="排行榜"
-            android:textSize="20sp"
+            android:textSize="22sp"
             android:textStyle="bold"
             android:textColor="@color/text_primary"
             android:gravity="center" />
 
-        <!-- 占位，让标题视觉居中 -->
-        <View
-            android:layout_width="72dp"
-            android:layout_height="1dp" />
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btn_refresh_cloud"
+            android:layout_width="70dp"
+            android:layout_height="38dp"
+            android:text="↻ 刷新"
+            android:textSize="12sp"
+            android:textAllCaps="false"
+            android:textColor="@color/accent"
+            android:background="@drawable/bg_menu_button"
+            android:stateListAnimator="@null"
+            android:minWidth="0dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:visibility="invisible" />
 
     </LinearLayout>
 
-    <!-- 难度切换（三档难度分别展示，对应任务书「按三档难度分别展示」） -->
+    <!-- 榜单来源切换：本地榜（SQLite 历史） / 云端榜（HTTP 各玩家最高分） -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
+        android:paddingTop="2dp"
         android:paddingBottom="8dp">
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btn_source_local"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:text="本地排行"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textAllCaps="false"
+            android:textColor="@color/text_primary"
+            android:background="@drawable/bg_tab_normal"
+            android:stateListAnimator="@null" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btn_source_cloud"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:text="☁ 云端排行"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textAllCaps="false"
+            android:textColor="@color/accent"
+            android:background="@drawable/bg_tab_idle"
+            android:stateListAnimator="@null" />
+
+    </LinearLayout>
+
+    <!-- 云端服务器状态与地址配置条（仅云端模式显示） -->
+    <LinearLayout
+        android:id="@+id/bar_cloud_server"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="8dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:background="@drawable/bg_chip"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tv_cloud_status"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="云端服务 · http://10.0.2.2:8080"
+            android:textSize="11sp"
+            android:textColor="@color/text_muted"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btn_cloud_config"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginStart="8dp"
+            android:text="服务器"
+            android:textSize="11sp"
+            android:textAllCaps="false"
+            android:textColor="@color/accent"
+            android:background="@drawable/bg_tab_idle"
+            android:stateListAnimator="@null"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp" />
+
+    </LinearLayout>
+
+    <!-- 难度切换（三档难度分别展示） -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="10dp">
+
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btn_tab_easy"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
             android:layout_marginEnd="6dp"
             android:text="简单"
-            android:textSize="15sp"
+            android:textSize="14sp"
+            android:textStyle="bold"
             android:textAllCaps="false"
             android:textColor="@color/success"
-            android:backgroundTint="@color/surface_hover" />
+            android:background="@drawable/bg_tab_idle"
+            android:stateListAnimator="@null" />
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btn_tab_normal"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
-            android:layout_marginStart="6dp"
-            android:layout_marginEnd="6dp"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
             android:text="普通"
-            android:textSize="15sp"
+            android:textSize="14sp"
+            android:textStyle="bold"
             android:textAllCaps="false"
             android:textColor="@color/accent"
-            android:backgroundTint="@color/surface_hover" />
+            android:background="@drawable/bg_tab_idle"
+            android:stateListAnimator="@null" />
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btn_tab_hard"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
             android:layout_marginStart="6dp"
             android:text="困难"
-            android:textSize="15sp"
+            android:textSize="14sp"
+            android:textStyle="bold"
             android:textAllCaps="false"
             android:textColor="@color/danger"
-            android:backgroundTint="@color/surface_hover" />
+            android:background="@drawable/bg_tab_idle"
+            android:stateListAnimator="@null" />
 
     </LinearLayout>
 
     <!-- 表头 -->
     <LinearLayout
+        android:id="@+id/row_table_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:paddingStart="26dp"
-        android:paddingEnd="56dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp">
+        android:paddingStart="28dp"
+        android:paddingEnd="58dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="8dp">
 
         <TextView
-            android:layout_width="34dp"
+            android:layout_width="38dp"
             android:layout_height="wrap_content"
             android:text="排名"
-            android:textSize="12sp"
+            android:textSize="11sp"
+            android:letterSpacing="0.08"
             android:textColor="@color/text_muted" />
 
         <TextView
@@ -121,22 +227,25 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
-            android:text="姓名"
-            android:textSize="12sp"
+            android:text="飞行员"
+            android:textSize="11sp"
+            android:letterSpacing="0.08"
             android:textColor="@color/text_muted" />
 
         <TextView
+            android:id="@+id/tv_header_score"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minWidth="64dp"
-            android:text="分数"
-            android:textSize="12sp"
+            android:text="得分"
+            android:textSize="11sp"
+            android:letterSpacing="0.08"
             android:textColor="@color/text_muted"
             android:gravity="end" />
 
     </LinearLayout>
 
-    <!-- 列表 + 空状态提示叠在一起 -->
+    <!-- 列表 + 加载中 + 空状态/错误提示叠在一起 -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -151,19 +260,89 @@
             android:paddingBottom="16dp"
             android:clipToPadding="false"
             android:divider="@null"
-            android:dividerHeight="8dp"
-            android:scrollbars="vertical" />
+            android:dividerHeight="10dp"
+            android:scrollbars="none" />
 
-        <TextView
-            android:id="@+id/tv_empty"
+        <LinearLayout
+            android:id="@+id/box_loading"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:text="还没有记录\n去玩一局吧"
-            android:textSize="14sp"
-            android:textColor="@color/text_muted"
+            android:orientation="vertical"
             android:gravity="center"
-            android:visibility="gone" />
+            android:paddingStart="28dp"
+            android:paddingEnd="28dp"
+            android:paddingTop="20dp"
+            android:paddingBottom="20dp"
+            android:background="@drawable/bg_chip"
+            android:visibility="gone">
+
+            <ProgressBar
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:indeterminateTint="@color/accent" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="正在同步并拉取云端榜单…"
+                android:textSize="12sp"
+                android:textColor="@color/text_muted" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tv_empty_box"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginStart="24dp"
+            android:layout_marginEnd="24dp"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:paddingTop="20dp"
+            android:paddingBottom="20dp"
+            android:background="@drawable/bg_chip"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tv_empty_icon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="✦"
+                android:textSize="26sp"
+                android:textColor="@color/accent"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/tv_empty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="该难度还没有战绩\n去打一局留下纪录吧"
+                android:textSize="13sp"
+                android:lineSpacingExtra="4dp"
+                android:textColor="@color/text_muted"
+                android:gravity="center" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btn_empty_retry"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginTop="14dp"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:text="重新连接"
+                android:textSize="12sp"
+                android:textAllCaps="false"
+                android:textColor="@color/accent"
+                android:background="@drawable/bg_menu_button_primary"
+                android:stateListAnimator="@null"
+                android:visibility="gone" />
+
+        </LinearLayout>
 
     </FrameLayout>
 
@@ -171,7 +350,10 @@
         android:id="@+id/tv_summary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="12dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="14dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
         android:textSize="11sp"
         android:textColor="@color/text_muted"
         android:gravity="center" />

@@ -32,3 +32,10 @@ rankings/
 
 # ---- 对战服务端 ----
 server/node_modules/
+
+# ---- 云端排行榜服务端 ----
+rank-server/.gradle/
+rank-server/build/
+rank-server/*.db
+rank-server/*.db-wal
+rank-server/*.db-shm

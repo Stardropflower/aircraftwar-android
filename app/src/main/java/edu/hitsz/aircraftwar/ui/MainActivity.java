@@ -1,5 +1,6 @@
 package edu.hitsz.aircraftwar.ui;
 
+import android.animation.ObjectAnimator;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
@@ -13,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import edu.hitsz.aircraftwar.BuildConfig;
 import edu.hitsz.aircraftwar.R;
+import edu.hitsz.aircraftwar.audio.UiSound;
 import edu.hitsz.aircraftwar.core.aircraft.HeroAircraft;
 import edu.hitsz.aircraftwar.core.data.Difficulty;
 import edu.hitsz.aircraftwar.data.LocalStore;
@@ -50,6 +52,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** 开场结束后依次淡入的控件，顺序即出场顺序 */
     private View[] cascadeViews;
+    private ObjectAnimator startPulse;
 
     /**
      * 调试开关：启动时带上 {@code --ez debug_grant true} 可以让下一局开局自带两个道具，
@@ -61,6 +64,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         store = new LocalStore(this);
+        UiSound.of(this);
         debugGrant = getIntent() != null && getIntent().getBooleanExtra("debug_grant", false);
 
         // ① 加载 XML 布局（实验三第 8 页：Activity 启动时系统调用 onCreate，
@@ -78,11 +82,33 @@ public class MainActivity extends AppCompatActivity {
         nameInput = findViewById(R.id.et_name);
         nameInput.setText(store.getPlayerName());
 
-        // ③ 基于监听的事件处理（实验三第 11 页）：给控件绑监听器
-        findViewById(R.id.btn_start).setOnClickListener(v -> openPanel(MenuOverlayView.Mode.START));
-        findViewById(R.id.btn_skin).setOnClickListener(v -> openSkinPage());
-        findViewById(R.id.btn_rank).setOnClickListener(v -> openRankPage());
-        findViewById(R.id.btn_settings).setOnClickListener(v -> openPanel(MenuOverlayView.Mode.SETTINGS));
+        // ③ 基于监听的事件处理（实验三第 11 页）：给控件绑监听器，并挂载按压回弹与点击音效
+        View btnStart = findViewById(R.id.btn_start);
+        View btnSkin = findViewById(R.id.btn_skin);
+        View btnRank = findViewById(R.id.btn_rank);
+        View btnSettings = findViewById(R.id.btn_settings);
+
+        UiMotion.attachPressBounce(btnStart);
+        UiMotion.attachPressBounce(btnSkin);
+        UiMotion.attachPressBounce(btnRank);
+        UiMotion.attachPressBounce(btnSettings);
+
+        btnStart.setOnClickListener(v -> {
+            UiSound.playClick(this);
+            openPanel(MenuOverlayView.Mode.START);
+        });
+        btnSkin.setOnClickListener(v -> {
+            UiSound.playClick(this);
+            openSkinPage();
+        });
+        btnRank.setOnClickListener(v -> {
+            UiSound.playClick(this);
+            openRankPage();
+        });
+        btnSettings.setOnClickListener(v -> {
+            UiSound.playClick(this);
+            openPanel(MenuOverlayView.Mode.SETTINGS);
+        });
 
         cascadeViews = new View[]{
                 bestScoreLabel,
@@ -206,6 +232,14 @@ public class MainActivity extends AppCompatActivity {
                     .setInterpolator(new DecelerateInterpolator(1.6f))
                     .start();
         }
+        View btnStart = findViewById(R.id.btn_start);
+        if (btnStart != null && startPulse == null) {
+            btnStart.postDelayed(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    startPulse = UiMotion.startGentlePulse(btnStart);
+                }
+            }, 420L);
+        }
     }
 
     private float dp(float value) {
@@ -222,19 +256,32 @@ public class MainActivity extends AppCompatActivity {
             intent.putExtra(GameActivity.EXTRA_DEBUG_GRANT, true);
         }
         startActivity(intent);
+        UiMotion.applyGameEnter(this);
     }
 
     private void openSkinPage() {
         startActivity(new Intent(this, SkinActivity.class));
+        UiMotion.applyPageEnter(this);
     }
 
     private void openRankPage() {
         startActivity(new Intent(this, RankActivity.class));
+        UiMotion.applyPageEnter(this);
     }
 
     /** 联机对战（实验五）：打开房间页创建或加入房间 */
     private void openBattlePage() {
         startActivity(new Intent(this, BattleRoomActivity.class));
+        UiMotion.applyPageEnter(this);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (startPulse != null) {
+            startPulse.cancel();
+            startPulse = null;
+        }
+        super.onDestroy();
     }
 
     /** 离开页面时保存昵称，避免为了存名字而多弹一次确认框 */

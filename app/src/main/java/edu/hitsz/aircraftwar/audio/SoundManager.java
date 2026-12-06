@@ -48,6 +48,17 @@ public class SoundManager {
         EFFECT_RES.put("item", R.raw.get_supply);
         // game_over：游戏结束（课件指定的文件名）
         EFFECT_RES.put("game_over", R.raw.game_over);
+
+        // 扩展游戏与交互音效
+        EFFECT_RES.put("explode", R.raw.enemy_explode);
+        EFFECT_RES.put("hurt", R.raw.hero_hurt);
+        EFFECT_RES.put("boss_warning", R.raw.boss_warning);
+        EFFECT_RES.put("freeze", R.raw.freeze_cast);
+        EFFECT_RES.put("power_up", R.raw.power_up);
+        EFFECT_RES.put("ui_click", R.raw.ui_click);
+        EFFECT_RES.put("ui_back", R.raw.ui_back);
+        EFFECT_RES.put("ui_select", R.raw.ui_select);
+        EFFECT_RES.put("ui_locked", R.raw.ui_locked);
     }
 
     private static final int BGM_RES_NORMAL = R.raw.bgm;
@@ -82,7 +93,7 @@ public class SoundManager {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build();
         soundPool = new SoundPool.Builder()
-                .setMaxStreams(8)
+                .setMaxStreams(12)
                 .setAudioAttributes(attributes)
                 .build();
         soundPool.setOnLoadCompleteListener((pool, sampleId, status) -> {
@@ -110,15 +121,25 @@ public class SoundManager {
 
     /** 播放一次性音效；未加载成功或静音时静默跳过 */
     public void playEffect(String name) {
-        if (soundMuted) {
+        playEffect(name, 1f, 1f);
+    }
+
+    /**
+     * 播放一次性音效（支持独立音量倍率与语速/音高微调）。
+     * 连续击毁敌机时微调音高可避免机械重复感。
+     */
+    public void playEffect(String name, float volumeScale, float rate) {
+        if (soundMuted || soundPool == null) {
             return;
         }
         Integer id = soundIds.get(name);
         if (id == null || !Boolean.TRUE.equals(loaded.get(name))) {
             return;
         }
+        float vol = clamp(effectVolume * volumeScale);
+        float safeRate = Math.max(0.5f, Math.min(2.0f, rate));
         try {
-            soundPool.play(id, effectVolume, effectVolume, 1, 0, 1f);
+            soundPool.play(id, vol, vol, 1, 0, safeRate);
         } catch (RuntimeException e) {
             Log.w(TAG, "音效播放异常: " + name + " -> " + e.getMessage());
         }

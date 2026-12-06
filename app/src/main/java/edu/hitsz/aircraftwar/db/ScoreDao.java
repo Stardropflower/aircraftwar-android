@@ -167,6 +167,67 @@ public class ScoreDao {
         return result;
     }
 
+    /** 查询某玩家在某难度下的本机历史最高分（用于判定是否刷新个人纪录、仅上传最高分） */
+    public int queryBestScoreForPlayer(String name, String difficulty) {
+        String safeName = name == null ? "" : name.trim();
+        Cursor cursor = readable().query(
+                ScoreDbHelper.TABLE_SCORE,
+                new String[]{"MAX(" + ScoreDbHelper.COL_SCORE + ")"},
+                ScoreDbHelper.COL_NAME + " = ? AND " + ScoreDbHelper.COL_DIFFICULTY + " = ?",
+                new String[]{safeName, difficulty},
+                null, null, null);
+        try {
+            if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                return cursor.getInt(0);
+            }
+            return 0;
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /**
+     * 按 (玩家, 难度) 分组查询待同步的最高分记录：
+     * 即使离线打了多局，联网补传时也只上传每名玩家在各难度下的最高分。
+     */
+    public List<ScoreRecord> queryBestUnsyncedPerPlayerAndDifficulty() {
+        String sql = "SELECT " + ScoreDbHelper.COL_NAME + ", "
+                + ScoreDbHelper.COL_DIFFICULTY + ", "
+                + "MAX(" + ScoreDbHelper.COL_SCORE + ") AS max_score, "
+                + "MAX(" + ScoreDbHelper.COL_CREATED_AT + ") AS latest_time "
+                + "FROM " + ScoreDbHelper.TABLE_SCORE + " "
+                + "WHERE " + ScoreDbHelper.COL_SYNCED + " = 0 AND " + ScoreDbHelper.COL_SCORE + " > 0 "
+                + "GROUP BY " + ScoreDbHelper.COL_NAME + ", " + ScoreDbHelper.COL_DIFFICULTY;
+        Cursor cursor = readable().rawQuery(sql, null);
+        List<ScoreRecord> result = new ArrayList<>();
+        try {
+            while (cursor.moveToNext()) {
+                ScoreRecord r = new ScoreRecord(
+                        cursor.getString(0),
+                        cursor.getInt(2),
+                        cursor.getString(1),
+                        cursor.getLong(3));
+                result.add(r);
+            }
+        } finally {
+            cursor.close();
+        }
+        return result;
+    }
+
+    /** 将某玩家在某难度下不超过该分数的记录全部标记为已同步，避免历史低分被补传 */
+    public int markSyncedUpTo(String name, String difficulty, int maxScore) {
+        ContentValues values = new ContentValues();
+        values.put(ScoreDbHelper.COL_SYNCED, 1);
+        return writable().update(
+                ScoreDbHelper.TABLE_SCORE,
+                values,
+                ScoreDbHelper.COL_NAME + " = ? AND "
+                        + ScoreDbHelper.COL_DIFFICULTY + " = ? AND "
+                        + ScoreDbHelper.COL_SCORE + " <= ?",
+                new String[]{name == null ? "" : name, difficulty, String.valueOf(maxScore)});
+    }
+
     /** 标记某条记录已同步到云端 */
     public int markSynced(long id) {
         ContentValues values = new ContentValues();

@@ -15,7 +15,7 @@
 | 二 | 4 | 代码迁移 | 程序 | ✅ 完成，模拟器实测通过 |
 | 三 | 4 | 界面与音效 | 程序 | ✅ 完成（含音乐/音效开关、XML 与自绘两套界面） |
 | 四 | 4 | 排行榜与存储 | 程序 | ✅ 完成（ListView + BaseAdapter + SQLite + 删除） |
-| 五 | 4 | 网络对战 | 程序 | 🟡 已实现并合入主分支，**不在中期验收范围** |
+| 五 | 4 | 网络对战 + 云端排行榜 | 程序 | ✅ 已实现（含双人房间对战 + Java HttpServer & SQLite 云端最高分榜） |
 | 六 | 2 | 扩展功能 | 程序 | ⬜ 未开始 |
 | 七 | 4 | 结题验收 | 结题报告 | ⬜ 未开始 |
 
@@ -55,12 +55,12 @@
   第一名高亮，行末可删除，数据存 **SQLite**，按难度分开展示
 - **结算**：撞机 / 点返回键 / 暂停菜单里返回，都会**立刻结算**入库
 
-### 网络对战（实验五，已合入但不在验收范围）
+### 联机对战与云端排行榜（实验五，两项网络编程功能）
 
-- 房间制**比分竞赛**：只同步分数与血量，胜负由服务端权威判定
-- 客户端：`net/BattleSession`（每秒上报、15s 心跳、断线重连）、`net/BattleRoomActivity`（创建/加入房间）
-- 服务端：`server/` 目录，Node.js + `ws`，含房间管理与 60 秒重连宽限
-- 附 `server/README.md` 说明如何启动
+- **网络对战**：房间制比分竞赛（客户端 `net/BattleSession`、`net/BattleRoomActivity`，服务端 `server/`）
+- **云端排行榜（只上传每名玩家各难度最高分）**：
+  - 服务端：`rank-server/` 独立 Java 项目（JDK `HttpServer` 监听 `8080` + SQLite 数据库，`PRIMARY KEY (name, difficulty)` + 原子 `ON CONFLICT ... WHERE excluded.score > cloud_ranks.score`），双击 `rank-server\start-rank-server.bat` 即可一键启动
+  - 客户端：`net/CloudRankApi`（OkHttp + Gson 异步请求，回调切回主线程）+ `RankActivity` 新增「本地排行 / ☁ 云端排行」切换、服务器地址配置与刷新；断网时高分保留在本地 SQLite 待同步队列（`synced = 0`），联网进入云端榜自动补传最高分
 
 ## 技术选型
 
@@ -83,18 +83,20 @@ app/src/main/java/edu/hitsz/aircraftwar/
 ├── audio/          1 个类 —— SoundManager（SoundPool + MediaPlayer）
 ├── data/           1 个类 —— LocalStore（SharedPreferences）
 ├── db/             3 个类 —— 排行榜 SQLite（记录 / Helper / DAO）
-├── net/            4 个类 —— 网络对战（实验五）
-└── ui/            11 个类 —— Activity、Adapter、系统栏适配
+├── net/            6 个类 —— 网络对战 + 云端排行榜 HTTP 客户端（实验五）
+└── ui/            12 个类 —— Activity、Adapter、系统栏适配、微动效与转场
     └── visual/     5 个类 —— 自绘菜单、星空、开场动画、皮肤预览、渐变文字
 
 app/src/main/res/
+├── anim/               6 个页面切换转场动画
 ├── drawable-nodpi/    22 张游戏图片（全小写，禁止密度缩放）
-├── drawable/          矢量图标与按钮背景
-├── layout/            activity_main / activity_rank / item_rank
-├── raw/               7 个音频（bgm / bgm_boss / bullet_hit / bomb_explosion / get_supply / game_over / game_over_ori）
+├── drawable/          矢量图标、玻璃态按钮、标签与弹窗背景
+├── layout/            activity_main / activity_rank / item_rank / dialog_*
+├── raw/              16 个音频（2 首 BGM + 14 种游戏与 UI 交互音效）
 └── values/            colors / strings / themes
 
 server/                Node.js + ws 对战服务端（实验五）
+rank-server/           独立 Java HttpServer + SQLite 云端排行榜服务端（实验五）
 docs/                  实验文档与截图
 guide/                 验收、上手、队友对接文档
 ```

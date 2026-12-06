@@ -38,6 +38,7 @@ public class StarfieldView extends View implements Choreographer.FrameCallback {
 
     private final Paint bgPaint = new Paint();
     private final Paint starPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint meteorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint watermarkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final Random random = new Random(20241126L);
@@ -45,6 +46,16 @@ public class StarfieldView extends View implements Choreographer.FrameCallback {
     private final float[][] starX = new float[LAYER_COUNT][];
     private final float[][] starY = new float[LAYER_COUNT][];
     private final float[][] starPhase = new float[LAYER_COUNT][];
+
+    /** 偶发流星：每隔几秒斜划过星空，提升深空层次感但不抢前景内容 */
+    private boolean meteorActive;
+    private float meteorX;
+    private float meteorY;
+    private float meteorVx;
+    private float meteorVy;
+    private float meteorAge;
+    private float meteorLife;
+    private float nextMeteorSec = 2.4f;
 
     private float density;
     private Shader bgShader;
@@ -76,6 +87,8 @@ public class StarfieldView extends View implements Choreographer.FrameCallback {
         }
         watermarkPaint.setTextAlign(Paint.Align.CENTER);
         watermarkPaint.setFakeBoldText(true);
+        meteorPaint.setStrokeCap(Paint.Cap.ROUND);
+        meteorPaint.setStrokeWidth(1.6f * density);
     }
 
     // ---------------- 帧循环 ----------------
@@ -94,6 +107,7 @@ public class StarfieldView extends View implements Choreographer.FrameCallback {
         timeSec += dt;
 
         stepStars(dt);
+        stepMeteor(dt);
         invalidate();
         Choreographer.getInstance().postFrameCallback(this);
     }
@@ -112,6 +126,32 @@ public class StarfieldView extends View implements Choreographer.FrameCallback {
                     starX[layer][i] = random.nextFloat() * getWidth();
                 }
             }
+        }
+    }
+
+    private void stepMeteor(float dt) {
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        if (meteorActive) {
+            meteorAge += dt;
+            meteorX += meteorVx * dt;
+            meteorY += meteorVy * dt;
+            if (meteorAge >= meteorLife || meteorX < -120 || meteorY > h + 120) {
+                meteorActive = false;
+                nextMeteorSec = timeSec + 3.2f + random.nextFloat() * 4.5f;
+            }
+        } else if (timeSec >= nextMeteorSec) {
+            meteorActive = true;
+            meteorAge = 0f;
+            meteorLife = 0.72f + random.nextFloat() * 0.35f;
+            meteorX = w * (0.35f + random.nextFloat() * 0.65f);
+            meteorY = h * (0.04f + random.nextFloat() * 0.28f);
+            float speed = (280f + random.nextFloat() * 140f) * density;
+            meteorVx = -speed * 0.62f;
+            meteorVy = speed * 0.78f;
         }
     }
 
@@ -208,13 +248,20 @@ public class StarfieldView extends View implements Choreographer.FrameCallback {
         bgPaint.setShader(bgShader);
         canvas.drawRect(0, 0, w, h, bgPaint);
 
+        // 星云缓慢呼吸，让背景更有纵深活力
+        float breathA = 0.82f + 0.18f * (float) Math.sin(timeSec * 0.55f);
+        float breathB = 0.82f + 0.18f * (float) Math.cos(timeSec * 0.42f);
         bgPaint.setShader(nebulaShaderA);
+        bgPaint.setAlpha((int) (255 * breathA));
         canvas.drawRect(0, 0, w, h, bgPaint);
         bgPaint.setShader(nebulaShaderB);
+        bgPaint.setAlpha((int) (255 * breathB));
         canvas.drawRect(0, 0, w, h, bgPaint);
+        bgPaint.setAlpha(255);
         bgPaint.setShader(null);
 
         drawStars(canvas);
+        drawMeteor(canvas);
         if (watermarkEnabled) {
             drawWatermark(canvas, w, h);
         }
@@ -244,6 +291,30 @@ public class StarfieldView extends View implements Choreographer.FrameCallback {
                 canvas.drawCircle(starX[layer][i], starY[layer][i], radius, starPaint);
             }
         }
+    }
+
+    private void drawMeteor(Canvas canvas) {
+        if (!meteorActive || meteorLife <= 0f) {
+            return;
+        }
+        float p = meteorAge / meteorLife;
+        float alpha = (float) Math.sin(Math.PI * Math.min(1f, p));
+        float tail = 0.13f;
+        float x0 = meteorX;
+        float y0 = meteorY;
+        float x1 = meteorX - meteorVx * tail;
+        float y1 = meteorY - meteorVy * tail;
+
+        meteorPaint.setShader(new LinearGradient(
+                x0, y0, x1, y1,
+                0xE0DDF6FF, 0x003EC8FF, Shader.TileMode.CLAMP));
+        meteorPaint.setAlpha((int) (210 * alpha));
+        canvas.drawLine(x0, y0, x1, y1, meteorPaint);
+        meteorPaint.setShader(null);
+
+        starPaint.setColor(0xFFFFFFFF);
+        starPaint.setAlpha((int) (235 * alpha));
+        canvas.drawCircle(x0, y0, 1.8f * density, starPaint);
     }
 
     /**

@@ -46,6 +46,10 @@ public class GameSurfaceView extends SurfaceView implements SurfaceHolder.Callba
 
         /** 玩家主动要求退出本局（点返回键 / 暂停菜单里选返回主菜单），需要立刻结算 */
         void onExitRequested();
+
+        /** 局内 UI 按钮（暂停/继续/返回）点击反馈，默认空实现保持向后兼容 */
+        default void onPauseToggled(boolean nowPaused) {
+        }
     }
 
     private final GameWorld world;
@@ -88,6 +92,11 @@ public class GameSurfaceView extends SurfaceView implements SurfaceHolder.Callba
     /** 网络对战：转发对手信息到渲染器，由渲染线程在下一帧画出来。 */
     public void setOpponentInfo(String text) {
         renderer.setOpponentInfo(text);
+    }
+
+    /** 局内特效管理器，供 GameActivity 把核心层事件转发为粒子/飘字/震屏。 */
+    public GameEffects getEffects() {
+        return renderer.getEffects();
     }
 
     // ---------------- Surface 生命周期 ----------------
@@ -149,6 +158,7 @@ public class GameSurfaceView extends SurfaceView implements SurfaceHolder.Callba
     @Override
     public void run() {
         long lastLogic = System.nanoTime();
+        long lastDraw = lastLogic;
 
         while (running) {
             long now = System.nanoTime();
@@ -172,14 +182,17 @@ public class GameSurfaceView extends SurfaceView implements SurfaceHolder.Callba
                 lastLogic = now;
             }
 
+            long drawNow = System.nanoTime();
+            float dtSec = (drawNow - lastDraw) / 1_000_000_000f;
+            lastDraw = drawNow;
             double alpha = paused ? 1.0
-                    : Math.min(1.0, (System.nanoTime() - lastLogic) / (double) LOGIC_INTERVAL_NS);
+                    : Math.min(1.0, (drawNow - lastLogic) / (double) LOGIC_INTERVAL_NS);
 
             Canvas canvas = null;
             try {
                 canvas = getHolder().lockCanvas();
                 if (canvas != null) {
-                    renderer.draw(canvas, world, alpha, paused);
+                    renderer.draw(canvas, world, alpha, paused, dtSec);
                 }
             } catch (Throwable t) {
                 // Surface 被销毁时 lockCanvas 会抛异常，属于正常流程，不刷屏
@@ -248,6 +261,9 @@ public class GameSurfaceView extends SurfaceView implements SurfaceHolder.Callba
             if (GameRenderer.pauseButtonBounds().contains(lx, ly)) {
                 uiTouch = true;
                 togglePause();
+                if (callback != null) {
+                    callback.onPauseToggled(paused);
+                }
                 return true;
             }
 
@@ -344,6 +360,9 @@ public class GameSurfaceView extends SurfaceView implements SurfaceHolder.Callba
                         && !world.isGameOver()
                         && System.currentTimeMillis() - lastTouchDownMs < 300) {
                     paused = false;
+                    if (callback != null) {
+                        callback.onPauseToggled(false);
+                    }
                 }
                 break;
             }

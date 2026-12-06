@@ -14,6 +14,7 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import edu.hitsz.aircraftwar.R;
+import edu.hitsz.aircraftwar.audio.UiSound;
 import edu.hitsz.aircraftwar.core.data.Difficulty;
 import edu.hitsz.aircraftwar.data.LocalStore;
 
@@ -90,6 +91,13 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
     /** 选了「联机对战」：面板收完后通知宿主打开房间页 */
     private boolean pendingBattle;
 
+    /** 页内切换动画（开始模式 ↔ 难度选择）与开关滑块插值 */
+    private float pageTrans = 1f;
+    private int pageSlideDir = 1;
+    private float musicKnob = 1f;
+    private float soundKnob = 1f;
+    private int pressedIndex = -1;
+
     public MenuOverlayView(Context context) {
         this(context, null);
     }
@@ -118,6 +126,12 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
     public void open(Mode mode) {
         this.mode = mode;
         progress = 0f;
+        pageTrans = 1f;
+        pressedIndex = -1;
+        if (store != null) {
+            musicKnob = store.isMusicMuted() ? 0f : 1f;
+            soundKnob = store.isSoundMuted() ? 0f : 1f;
+        }
         running = true;
         Choreographer.getInstance().postFrameCallback(this);
         invalidate();
@@ -134,10 +148,23 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
     /** 返回上一层：难度页退回模式页，模式页/设置页直接关掉 */
     public void goBack() {
         if (mode == Mode.DIFFICULTY) {
+            UiSound.playBack(getContext());
             mode = Mode.START;
+            pageSlideDir = -1;
+            pageTrans = 0f;
+            ensureLoopRunning();
             invalidate();
         } else {
+            UiSound.playBack(getContext());
             dismiss();
+        }
+    }
+
+    private void ensureLoopRunning() {
+        if (!running && !finished) {
+            running = true;
+            lastFrameNanos = 0L;
+            Choreographer.getInstance().postFrameCallback(this);
         }
     }
 
@@ -176,6 +203,17 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
             }
         } else {
             progress = Math.min(1f, progress + dt * speed);
+        }
+
+        if (pageTrans < 1f) {
+            pageTrans = Math.min(1f, pageTrans + dt / 0.22f);
+        }
+        if (store != null) {
+            float targetMusic = store.isMusicMuted() ? 0f : 1f;
+            float targetSound = store.isSoundMuted() ? 0f : 1f;
+            float step = Math.min(1f, dt * 11f);
+            musicKnob += (targetMusic - musicKnob) * step;
+            soundKnob += (targetSound - soundKnob) * step;
         }
         invalidate();
         Choreographer.getInstance().postFrameCallback(this);
@@ -307,17 +345,24 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
 
         int alpha = (int) (255 * ease);
         drawHeader(canvas, alpha);
+
+        float pageEase = easeOutCubic(pageTrans);
+        float slideX = (1f - pageEase) * 26f * density * pageSlideDir;
+        int contentAlpha = (int) (alpha * (0.25f + 0.75f * pageEase));
+        canvas.save();
+        canvas.translate(slideX, 0f);
         switch (mode) {
             case START:
-                drawStartContent(canvas, alpha, ease);
+                drawStartContent(canvas, contentAlpha, ease);
                 break;
             case DIFFICULTY:
-                drawDifficultyContent(canvas, alpha);
+                drawDifficultyContent(canvas, contentAlpha);
                 break;
             default:
-                drawSettingsContent(canvas, alpha);
+                drawSettingsContent(canvas, contentAlpha);
                 break;
         }
+        canvas.restore();
         drawFootnote(canvas, alpha);
         canvas.restore();
     }
@@ -384,12 +429,13 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
         }
 
         int contentAlpha = locked ? (int) (alpha * 0.55f) : alpha;
-        fillPaint.setColor(locked ? 0xFF141B24 : CARD);
+        boolean pressed = !locked && pressedIndex == index;
+        fillPaint.setColor(locked ? 0xFF141B24 : (pressed ? 0xFF233245 : CARD));
         fillPaint.setAlpha(contentAlpha);
         canvas.drawRoundRect(r, 16f * density, 16f * density, fillPaint);
-        strokePaint.setColor(locked ? BORDER : (ACCENT & 0x00FFFFFF) | 0x66000000);
+        strokePaint.setColor(locked ? BORDER : (pressed ? ACCENT : ((ACCENT & 0x00FFFFFF) | 0x66000000)));
         strokePaint.setAlpha(contentAlpha);
-        strokePaint.setStrokeWidth(1f * density);
+        strokePaint.setStrokeWidth((pressed ? 1.5f : 1f) * density);
         canvas.drawRoundRect(r, 16f * density, 16f * density, strokePaint);
 
         // 左侧图标：机体/敌机贴图放进一个圆角小方块里，比纯文字更有游戏感
@@ -459,26 +505,34 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
 
         for (int i = 0; i < values.length; i++) {
             RectF r = itemRects[i];
-            fillPaint.setColor(CARD);
+            boolean pressed = pressedIndex == i;
+            fillPaint.setColor(pressed ? 0xFF233245 : CARD);
             fillPaint.setAlpha(alpha);
             canvas.drawRoundRect(r, 14f * density, 14f * density, fillPaint);
-            strokePaint.setColor(BORDER);
+            strokePaint.setColor(pressed ? colors[i] : BORDER);
             strokePaint.setAlpha(alpha);
-            strokePaint.setStrokeWidth(1f * density);
+            strokePaint.setStrokeWidth((pressed ? 1.5f : 1f) * density);
             canvas.drawRoundRect(r, 14f * density, 14f * density, strokePaint);
+
+            // 左侧难度色条，直观区分三档难度
+            fillPaint.setColor(colors[i]);
+            fillPaint.setAlpha((int) (alpha * 0.9f));
+            canvas.drawRoundRect(r.left + 8f * density, r.top + 14f * density,
+                    r.left + 11.5f * density, r.bottom - 14f * density,
+                    2f * density, 2f * density, fillPaint);
 
             textPaint.setTypeface(Typeface.DEFAULT_BOLD);
             textPaint.setTextSize(16f * density);
             textPaint.setTextAlign(Paint.Align.LEFT);
             textPaint.setColor(colors[i]);
             textPaint.setAlpha(alpha);
-            canvas.drawText(names[i], r.left + 18f * density, r.centerY() + 5f * density, textPaint);
+            canvas.drawText(names[i], r.left + 22f * density, r.centerY() + 5f * density, textPaint);
 
             textPaint.setTypeface(Typeface.DEFAULT);
             textPaint.setTextSize(10f * density);
             textPaint.setColor(TEXT_MUTED);
             textPaint.setAlpha((int) (alpha * 0.8f));
-            canvas.drawText(latin[i], r.left + 18f * density + 44f * density,
+            canvas.drawText(latin[i], r.left + 22f * density + 44f * density,
                     r.centerY() + 5f * density, textPaint);
 
             int best = store == null ? 0 : store.getBestScore(values[i]);
@@ -501,14 +555,17 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
                 store != null && !store.isSoundMuted()
         };
 
+        float[] knobs = {musicKnob, soundKnob};
+
         for (int i = 0; i < 2; i++) {
             RectF r = itemRects[i];
-            fillPaint.setColor(CARD);
+            boolean pressed = pressedIndex == i;
+            fillPaint.setColor(pressed ? 0xFF233245 : CARD);
             fillPaint.setAlpha(alpha);
             canvas.drawRoundRect(r, 14f * density, 14f * density, fillPaint);
-            strokePaint.setColor(BORDER);
+            strokePaint.setColor(pressed ? ACCENT : BORDER);
             strokePaint.setAlpha(alpha);
-            strokePaint.setStrokeWidth(1f * density);
+            strokePaint.setStrokeWidth((pressed ? 1.4f : 1f) * density);
             canvas.drawRoundRect(r, 14f * density, 14f * density, strokePaint);
 
             textPaint.setTypeface(Typeface.DEFAULT_BOLD);
@@ -524,24 +581,34 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
             textPaint.setAlpha((int) (alpha * 0.8f));
             canvas.drawText(notes[i], r.left + 18f * density, r.centerY() + 18f * density, textPaint);
 
-            drawSwitch(canvas, r.right - 78f * density, r.centerY(), on[i], alpha);
+            drawSwitch(canvas, r.right - 16f * density, r.centerY(), knobs[i], alpha);
         }
     }
 
-    private void drawSwitch(Canvas canvas, float right, float centerY, boolean on, int alpha) {
-        float w = 56f * density;
-        float h = 30f * density;
+    private void drawSwitch(Canvas canvas, float right, float centerY, float anim, int alpha) {
+        float w = 54f * density;
+        float h = 29f * density;
         RectF track = new RectF(right - w, centerY - h / 2f, right, centerY + h / 2f);
 
-        fillPaint.setColor(on ? ACCENT : 0xFF2A3442);
-        fillPaint.setAlpha(on ? (int) (alpha * 0.85f) : alpha);
+        int trackColor = blendColor(0xFF2A3442, ACCENT, anim);
+        fillPaint.setColor(trackColor);
+        fillPaint.setAlpha((int) (alpha * (0.95f - 0.10f * anim)));
         canvas.drawRoundRect(track, h / 2f, h / 2f, fillPaint);
 
         float knobR = h / 2f - 4f * density;
-        float knobX = on ? track.right - h / 2f : track.left + h / 2f;
-        fillPaint.setColor(on ? 0xFFF2F8FF : 0xFF8FA0B8);
+        float minX = track.left + h / 2f;
+        float maxX = track.right - h / 2f;
+        float knobX = minX + (maxX - minX) * anim;
+        fillPaint.setColor(blendColor(0xFF8FA0B8, 0xFFF2F8FF, anim));
         fillPaint.setAlpha(alpha);
         canvas.drawCircle(knobX, centerY, knobR, fillPaint);
+    }
+
+    private static int blendColor(int from, int to, float t) {
+        int r = (int) (((from >> 16) & 0xFF) + (((to >> 16) & 0xFF) - ((from >> 16) & 0xFF)) * t);
+        int g = (int) (((from >> 8) & 0xFF) + (((to >> 8) & 0xFF) - ((from >> 8) & 0xFF)) * t);
+        int b = (int) ((from & 0xFF) + ((to & 0xFF) - (from & 0xFF)) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     private void drawFootnote(Canvas canvas, int alpha) {
@@ -576,17 +643,42 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (event.getActionMasked() != MotionEvent.ACTION_DOWN) {
-            return true;
-        }
         // 进场动画没走完先不响应，避免误触
         if (progress < 0.85f || dismissing) {
             return true;
         }
+        int action = event.getActionMasked();
         float x = event.getX();
         float y = event.getY();
 
+        if (action == MotionEvent.ACTION_DOWN) {
+            pressedIndex = -1;
+            for (int i = 0; i < itemCount; i++) {
+                if (itemRects[i].contains(x, y)) {
+                    pressedIndex = i;
+                    invalidate();
+                    break;
+                }
+            }
+            return true;
+        }
+        if (action == MotionEvent.ACTION_CANCEL) {
+            if (pressedIndex != -1) {
+                pressedIndex = -1;
+                invalidate();
+            }
+            return true;
+        }
+        if (action != MotionEvent.ACTION_UP) {
+            return true;
+        }
+
+        int wasPressed = pressedIndex;
+        pressedIndex = -1;
+        invalidate();
+
         if (closeRect.contains(x, y)) {
+            UiSound.playBack(getContext());
             dismiss();
             return true;
         }
@@ -595,6 +687,7 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
             return true;
         }
         if (!panelRect.contains(x, y)) {
+            UiSound.playBack(getContext());
             dismiss();
             return true;
         }
@@ -603,7 +696,9 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
             if (!itemRects[i].contains(x, y)) {
                 continue;
             }
-            handleItemTap(i);
+            if (wasPressed == -1 || wasPressed == i) {
+                handleItemTap(i);
+            }
             return true;
         }
         return true;
@@ -612,14 +707,20 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
     private void handleItemTap(int index) {
         if (mode == Mode.START) {
             if (index == 0) {
+                UiSound.playClick(getContext());
                 mode = Mode.DIFFICULTY;
+                pageSlideDir = 1;
+                pageTrans = 0f;
+                ensureLoopRunning();
                 invalidate();
             } else {
                 // 联机对战：面板收完后交给宿主打开对战房间页
+                UiSound.playSelect(getContext());
                 pendingBattle = true;
                 dismiss();
             }
         } else if (mode == Mode.DIFFICULTY) {
+            UiSound.playSelect(getContext());
             Difficulty[] values = {Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD};
             pendingStart = values[index];
             dismiss();
@@ -629,9 +730,14 @@ public class MenuOverlayView extends View implements Choreographer.FrameCallback
             }
             if (index == 0) {
                 store.setMusicMuted(!store.isMusicMuted());
+                UiSound.playClick(getContext());
             } else {
                 store.setSoundMuted(!store.isSoundMuted());
+                if (!store.isSoundMuted()) {
+                    UiSound.playClick(getContext());
+                }
             }
+            ensureLoopRunning();
             invalidate();
         }
     }
