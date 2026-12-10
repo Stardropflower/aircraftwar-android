@@ -9,7 +9,7 @@ import java.security.SecureRandom;
 /**
  * 对战协议：消息类型常量、房间码生成、JSON 编解码。
  *
- * <p>协议是「JSON over WebSocket」，与任务书 / 队友入手指南里定稿的一致，只做
+ * <p>协议是「JSON over TCP（一行一帧）」，与任务书 / 队友入手指南里定稿的一致，只做
  * <b>比分竞赛</b>（不是实时互射）：两名玩家凭 6 位房间码进入同一局，各自在本地跑关卡，
  * 每 1 秒把分数与血量上报服务端，先到目标分者胜，<b>胜负由服务端判定</b>（防作弊）。
  *
@@ -51,12 +51,12 @@ public final class BattleProtocol {
     public static final String TYPE_ERROR = "error";               // 出错（房间不存在等）
 
     /**
-     * 默认服务器地址。
+     * 默认服务器地址（{@code host:port}）。
      * <p>Android 模拟器里 {@code 10.0.2.2} 指向宿主机（电脑）；真机调试要把它改成
-     * 电脑在同一局域网里的 IP，例如 {@code ws://192.168.1.100:8765}。
+     * 电脑在同一局域网里的 IP，例如 {@code 192.168.1.100:8888}。
      * 房间页里可以直接改，不必重新编译。
      */
-    public static final String DEFAULT_SERVER_URL = "ws://10.0.2.2:8765";
+    public static final String DEFAULT_SERVER_URL = "10.0.2.2:8888";
 
     /** 默认目标分（先到者胜）。 */
     public static final int DEFAULT_TARGET = 5000;

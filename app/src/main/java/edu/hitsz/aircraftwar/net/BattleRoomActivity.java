@@ -32,8 +32,8 @@ import edu.hitsz.aircraftwar.ui.UiInsets;
  *   <li><b>加入房间</b>：填昵称、输入队友给的房间码 → 连接服务端 → 直接开局。</li>
  * </ul>
  *
- * <p>服务器地址默认是 {@code ws://10.0.2.2:8765}（模拟器访问宿主机）；真机调试要改成
- * 电脑的局域网 IP，界面上可以直接改，不必重新编译。
+ * <p>服务器地址默认是 {@code 10.0.2.2:8888}（模拟器访问宿主机）；真机调试要改成
+ * 电脑的局域网 IP（形如 {@code 192.168.1.5:8888}），界面上可以直接改，不必重新编译。
  */
 public class BattleRoomActivity extends AppCompatActivity {
 
@@ -82,7 +82,7 @@ public class BattleRoomActivity extends AppCompatActivity {
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("比分竞赛 · 先到目标分者胜");
+        subtitle.setText("比分竞赛 · 双方阵亡后比分高者胜");
         subtitle.setTextSize(12);
         subtitle.setTextColor(TEXT_MUTED);
         subtitle.setGravity(Gravity.CENTER);
@@ -322,33 +322,29 @@ public class BattleRoomActivity extends AppCompatActivity {
         String steps =
                 "① 两台设备连同一个 WiFi / 局域网\n"
                         + "   跑服务端的电脑和手机必须在同一个网络里。\n\n"
-                        + "② 在电脑上启动服务端（Windows 双击 start-server.bat 最省事）\n"
-                        + "   · 双击 server 目录里的 start-server.bat：自动装依赖，\n"
-                        + "     还会直接打印出第 ③ 步要的那个地址\n"
-                        + "   · 或手动：cd server → npm install → npm start\n"
-                        + "   看到「ws://0.0.0.0:8765」就说明起来了。\n"
-                        + "   报「npm.ps1…禁止运行脚本」时改用 npm.cmd start，\n"
-                        + "   这是 PowerShell 执行策略拦截，不是代码问题。\n\n"
+                        + "② 在电脑上启动 Java 对战服务端\n"
+                        + "   双击 server-java 目录里的 start-battle-server.bat，\n"
+                        + "   首次会自动构建并启动，看到「0.0.0.0:8888」即成功。\n\n"
                         + "③ 查电脑的局域网 IP\n"
                         + "   Windows 命令行输入 ipconfig，找「IPv4 地址」那一行，\n"
                         + "   形如 192.168.1.5 或 10.250.115.81。\n\n"
-                        + "④ 把上面的「服务器地址」改成 ws://电脑IP:8765\n"
-                        + "   例如 ws://10.250.115.81:8765\n"
-                        + "   用模拟器则填 ws://10.0.2.2:8765\n"
+                        + "④ 把上面的「服务器地址」改成 电脑IP:8888\n"
+                        + "   例如 10.250.115.81:8888\n"
+                        + "   用模拟器则填 10.0.2.2:8888\n"
                         + "   （10.0.2.2 是模拟器访问宿主机的固定地址）\n\n"
                         + "⑤ 一人点「创建房间」：选难度、填目标分，拿到 6 位房间码，念给队友。\n"
                         + "   另一人点「加入房间」：输入这个房间码。双方自动开局。\n\n"
-                        + "⑥ 各自在自己手机上打同一关卡，每秒同步分数与血量。\n"
-                        + "   先到目标分者获胜，胜负由服务端判定，不是本地自己算的。\n\n"
+                        + "⑥ 各自在自己手机上打同一关卡，实时同步分数与血量。\n"
+                        + "   双方阵亡后对局结束，比分高者获胜，胜负由服务端判定。\n\n"
                         + "── 连不上怎么排查 ──\n"
                         + "· 两台设备不在同一网络（比如一台走了 4G 流量）\n"
-                        + "· 电脑防火墙拦了 8765：Windows 弹窗要点「允许」，\n"
-                        + "  或到「防火墙 → 允许应用通过」里放行 Node.js\n"
+                        + "· 电脑防火墙拦了 8888：Windows 弹窗要点「允许」，\n"
+                        + "  或到「防火墙 → 允许应用通过」里放行 Java\n"
                         + "· 服务端没启动，或者地址里的端口写错\n"
-                        + "· 双击 start-server.bat 窗口一闪就关：多半是本机没装 Node.js\n"
+                        + "· 双击 start-battle-server.bat 一闪就关：多半是本机没装 JDK 17+\n"
                         + "· 校园网 / 公司网做了终端隔离时，改用 USB 数据线：\n"
-                        + "  电脑执行  adb reverse tcp:8765 tcp:8765\n"
-                        + "  手机上的地址改填  ws://127.0.0.1:8765";
+                        + "  电脑执行  adb reverse tcp:8888 tcp:8888\n"
+                        + "  手机上的地址改填  127.0.0.1:8888";
 
         TextView content = new TextView(this);
         content.setText(steps);

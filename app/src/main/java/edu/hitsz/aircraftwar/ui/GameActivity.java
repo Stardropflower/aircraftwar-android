@@ -105,6 +105,9 @@ public class GameActivity extends AppCompatActivity {
     private BattleSession session;
     private Handler reporterHandler;
     private Runnable reporter;
+    /** 上次已上报的分数/血量：没变化就不发，符合课件「分数变化时实时同步」 */
+    private int lastReportedScore = -1;
+    private int lastReportedHp = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -594,18 +597,27 @@ public class GameActivity extends AppCompatActivity {
         };
     }
 
-    /** 每秒用主线程 Handler 上报一次分数/血量（网络 IO 绝不能放在渲染线程里）。 */
+    /**
+     * 用主线程 Handler 定时检查并上报分数/血量（网络 IO 绝不放在渲染线程里）。
+     * 每 200ms 检查一次，但<b>只有分数或血量变化才真正发送</b>（课件要求「分数变化即同步」），
+     * 心跳由 BattleSession 自己负责，这里不重复发空包。
+     */
     private void startBattleReporting() {
         reporterHandler = new Handler(Looper.getMainLooper());
         reporter = new Runnable() {
             @Override
             public void run() {
                 if (session != null && world != null) {
+                    int score = world.totalScore();
                     int hp = world.isGameOver() ? 0 : world.getHero(0).getHp();
-                    session.reportScore(world.totalScore(), hp);
+                    if (score != lastReportedScore || hp != lastReportedHp) {
+                        session.reportScore(score, hp);
+                        lastReportedScore = score;
+                        lastReportedHp = hp;
+                    }
                 }
                 if (reporterHandler != null && reporter != null) {
-                    reporterHandler.postDelayed(this, 1000);
+                    reporterHandler.postDelayed(this, 200);
                 }
             }
         };

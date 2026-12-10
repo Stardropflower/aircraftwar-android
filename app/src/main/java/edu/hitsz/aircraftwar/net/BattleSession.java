@@ -71,7 +71,7 @@ public class BattleSession {
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private BattleClient client;
+    private SocketBattleClient client;
     private Listener listener = new Listener() {
     };
 
@@ -112,7 +112,7 @@ public class BattleSession {
     /**
      * 配置一局对战。会先清掉上一局的所有状态。
      *
-     * @param serverUrl  服务器地址（{@code ws://...}）
+     * @param serverUrl  服务器地址（{@code host:port}，例如 {@code 10.0.2.2:8888}）
      * @param name       本机昵称
      * @param mode       建房还是进房
      * @param room       进房时的房间码（建房传 null）
@@ -153,12 +153,12 @@ public class BattleSession {
         if (client != null) {
             client.close();
         }
-        client = new BattleClient();
+        client = new SocketBattleClient();
         client.connect(serverUrl, createClientListener());
     }
 
-    private BattleClient.Listener createClientListener() {
-        return new BattleClient.Listener() {
+    private SocketBattleClient.Listener createClientListener() {
+        return new SocketBattleClient.Listener() {
             @Override
             public void onOpen() {
                 handler.post(BattleSession.this::onOpenOnMain);
