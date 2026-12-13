@@ -57,7 +57,7 @@
 
 ### 联机对战与云端排行榜（实验五，两项网络编程功能）
 
-- **网络对战**：房间制比分竞赛（客户端 `net/BattleSession`、`net/BattleRoomActivity`，服务端 `server/`）
+- **网络对战**：房间制比分竞赛（客户端 `net/BattleSession`、`net/BattleRoomActivity`，服务端 `server-java/`：独立 Java 项目，`ServerSocket` 监听 8888，一行一帧 JSON）
 - **云端排行榜（只上传每名玩家各难度最高分）**：
   - 服务端：`rank-server/` 独立 Java 项目（JDK `HttpServer` 监听 `8080` + SQLite 数据库，`PRIMARY KEY (name, difficulty)` + 原子 `ON CONFLICT ... WHERE excluded.score > cloud_ranks.score`），双击 `rank-server\start-rank-server.bat` 即可一键启动
   - 客户端：`net/CloudRankApi`（OkHttp + Gson 异步请求，回调切回主线程）+ `RankActivity` 新增「本地排行 / ☁ 云端排行」切换、服务器地址配置与刷新；断网时高分保留在本地 SQLite 待同步队列（`synced = 0`），联网进入云端榜自动补传最高分
@@ -71,7 +71,7 @@
 | 输入 | `MotionEvent`（拖动跟随 + 位移阈值） | 触屏替代鼠标；阈值避免误触把飞机瞬移到顶部 |
 | 音效 | `SoundPool`（短音效）+ `MediaPlayer`（BGM），资源在 `res/raw` | 替代 `javax.sound.sampled.Clip` |
 | 本地存储 | `SharedPreferences`（单值）+ **SQLite**（排行榜） | 替代 Java 对象序列化的 `.dat`；排行榜要排序与删除，必须用结构化存储 |
-| 网络 | **OkHttp + WebSocket**，JSON 用 Gson | ⚠️ Android **没有** `java.net.http`，源项目的 HttpClient 必须替换 |
+| 网络 | **对战：TCP Socket 长连接**；**排行榜：OkHttp + HTTP**，JSON 用 Gson | ⚠️ Android **没有** `java.net.http`，源项目的 HttpClient 必须替换；两种协议按"是否要服务端推送"选 |
 | 贴图 | `res/drawable-nodpi`，3 倍分辨率，**碰撞框钉死逻辑尺寸** | 高清图不被系统按密度缩放；碰撞框与贴图分辨率解耦，换图不改玩法 |
 
 ## 工程结构
@@ -79,11 +79,11 @@
 ```
 app/src/main/java/edu/hitsz/aircraftwar/
 ├── core/          43 个类 —— 游戏规则（纯 Java，零 Android 依赖，可单测）
-├── render/         3 个类 —— SurfaceView 渲染、主循环、触屏、资源加载
+├── render/         4 个类 —— SurfaceView 主循环、绘制、贴图、**特效池 GameEffects**
 ├── audio/          1 个类 —— SoundManager（SoundPool + MediaPlayer）
 ├── data/           1 个类 —— LocalStore（SharedPreferences）
 ├── db/             3 个类 —— 排行榜 SQLite（记录 / Helper / DAO）
-├── net/            6 个类 —— 网络对战 + 云端排行榜 HTTP 客户端（实验五）
+├── net/            7 个类 —— TCP 联机对战客户端 + 云端排行榜 HTTP 客户端（实验五）
 └── ui/            12 个类 —— Activity、Adapter、系统栏适配、微动效与转场
     └── visual/     5 个类 —— 自绘菜单、星空、开场动画、皮肤预览、渐变文字
 
@@ -95,8 +95,8 @@ app/src/main/res/
 ├── raw/              16 个音频（2 首 BGM + 14 种游戏与 UI 交互音效）
 └── values/            colors / strings / themes
 
-server/                Node.js + ws 对战服务端（实验五）
-rank-server/           独立 Java HttpServer + SQLite 云端排行榜服务端（实验五）
+server-java/           独立 Java ServerSocket 对战服务端（监听 8888，实验五）
+rank-server/           独立 Java HttpServer + SQLite 云端排行榜服务端（监听 8080，实验五）
 docs/                  实验文档与截图
 guide/                 验收、上手、队友对接文档
 ```
