@@ -12,10 +12,8 @@ echo   飞机大战 Android 版  -  网络对战服务端 (Java TCP)
 echo ================================================================
 echo.
 
-if not defined JAVA_HOME (
-    if exist "L:\android-toolchain\android-studio\jbr\bin\java.exe" (
-        set "JAVA_HOME=L:\android-toolchain\android-studio\jbr"
-    )
+if exist "L:\android-toolchain\android-studio\jbr\bin\java.exe" (
+    set "JAVA_HOME=L:\android-toolchain\android-studio\jbr"
 )
 
 set "JAVA_BIN=java"
@@ -65,7 +63,7 @@ echo   这个窗口别关，看到「已启动」就成功了。
 echo ---------------------------------------------------------
 echo.
 
-"%JAVA_BIN%" -jar "%JAR%" %PORT%
+"%JAVA_BIN%" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -jar "%JAR%" %PORT%
 echo.
 echo [服务已停止]
 pause

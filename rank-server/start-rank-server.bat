@@ -12,10 +12,8 @@ echo   飞机大战 Android 版  -  云端排行榜服务端 (HTTP + SQLite)
 echo ================================================================
 echo.
 
-if not defined JAVA_HOME (
-    if exist "L:\android-toolchain\android-studio\jbr\bin\java.exe" (
-        set "JAVA_HOME=L:\android-toolchain\android-studio\jbr"
-    )
+if exist "L:\android-toolchain\android-studio\jbr\bin\java.exe" (
+    set "JAVA_HOME=L:\android-toolchain\android-studio\jbr"
 )
 
 set "JAVA_BIN=java"
@@ -63,7 +61,7 @@ echo.
 echo ---------------------------------------------------------
 echo.
 
-"%JAVA_BIN%" -jar "%JAR%" %PORT% cloud_ranks.db
+"%JAVA_BIN%" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -jar "%JAR%" %PORT% cloud_ranks.db
 echo.
 echo [服务已停止]
 pause
